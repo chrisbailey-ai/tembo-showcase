@@ -1,0 +1,45 @@
+name: Decode screenshots
+on:
+  push:
+    paths:
+      - ".github/workflows/decode-screenshots.yml"
+      - "screenshots/*.b64"
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write binary PNGs and remove this workflow
+        run: |
+          python3 <<'PY'
+          import base64
+          from pathlib import Path
+          root = Path("screenshots")
+          root.mkdir(exist_ok=True)
+          for path in list(root.glob("*.b64")):
+              raw = base64.b64decode(path.read_text().strip())
+              if raw[:8] != b"\x89PNG\r\n\x1a\n":
+                  raise SystemExit(f"{path} did not decode to a PNG")
+              dest = root / path.name[:-4]
+              dest.write_bytes(raw)
+              path.unlink()
+          for path in root.glob("*.png"):
+              data = path.read_bytes()
+              if data[:8] == b"\x89PNG\r\n\x1a\n":
+                  continue
+              raw = base64.b64decode(data)
+              if raw[:8] != b"\x89PNG\r\n\x1a\n":
+                  raise SystemExit(f"{path} is not a PNG")
+              path.write_bytes(raw)
+          PY
+          rm -f .github/workflows/decode-screenshots.yml
+          rmdir .github/workflows 2>/dev/null || true
+          rmdir .github 2>/dev/null || true
+          git config user.name "chrisbailey-ai"
+          git config user.email "chris.bailey@winfield-energy.uk"
+          git add -A
+          git status
+          git commit -m "Store screenshots as binary PNGs"
+          git push
